@@ -21,7 +21,7 @@ MODELS = {
     "Sonnet 5.5 (recommended)": "claude-sonnet-5-5",
     "Opus 5.5 (highest quality)": "claude-opus-5-5",
     "Haiku 5.5 (fastest)": "claude-haiku-5-5",
-    "Fable 5.2 (most capable, highest cost)": "claude-fable-5-2",
+    "Fable 5.2 (most capable)": "claude-fable-5-2",
 }
 WEB_TOOLS = [
     {"type": "web_search_20250305", "name": "web_search", "max_uses": 5},
@@ -74,7 +74,33 @@ h1, h2, h3 { font-weight: 600 !important; letter-spacing: -0.01em; }
 [data-testid="stMetric"] { background:#363636; border:1px solid #474747; border-radius:8px; padding:12px 16px; }
 [data-testid="stMetricLabel"] p { color:#b8b8b8; font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; }
 [data-testid="stMetricValue"] { font-weight:600; }
-.stButton button, .stDownloadButton button { border-radius:6px; font-weight:500; }
+.stButton button, .stDownloadButton button, .stFormSubmitButton button, .stLinkButton a {
+  border-radius:6px; font-weight:500; height:auto; min-height:2.5rem;
+  padding-top:.45rem; padding-bottom:.45rem; }
+/* never cut text off with "…": let it wrap onto another line instead */
+.stButton button *, .stDownloadButton button *, .stFormSubmitButton button *, .stLinkButton a * {
+  white-space:normal !important; overflow:visible !important; text-overflow:clip !important;
+  line-height:1.3; text-align:center; overflow-wrap:break-word; hyphens:auto; }
+[data-testid="stMetricLabel"], [data-testid="stMetricLabel"] *,
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] *,
+[data-testid="stMetricDelta"], [data-testid="stMetricDelta"] * {
+  white-space:normal !important; overflow:visible !important; text-overflow:clip !important; }
+[data-testid="stMetricValue"] { font-size:clamp(1.3rem, 2.5vw, 2.25rem); line-height:1.15;
+  overflow-wrap:break-word; }
+[data-testid="stMetricLabel"] p { line-height:1.3; overflow-wrap:break-word; }
+/* on narrow screens, rows of cards and buttons flow onto a second line instead of squeezing */
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"]
+  > [data-testid="stElementContainer"] > :is([data-testid="stMetric"], .stButton)) { flex-wrap:wrap; }
+[data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]
+  > [data-testid="stMetric"]) { min-width:150px; flex:1 1 150px; }
+[data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]
+  > .stButton) { min-width:185px; flex:1 1 185px; }
+@media (max-width: 1100px) {
+  [data-testid="stMetric"] { padding:10px 12px; }
+  [data-testid="stMetricLabel"] p { font-size:.7rem; letter-spacing:.03em; } }
+.page-head h1, .page-head p, .brand span { overflow-wrap:break-word; }
+[data-testid="stSidebar"] [data-baseweb="select"] div { white-space:normal !important;
+  text-overflow:clip !important; }
 .login-card { max-width: 420px; margin: 9vh auto 0; }
 </style>
 """,
@@ -662,11 +688,11 @@ def tracker_page():
         edited = st.data_editor(
             df, num_rows="dynamic", width="stretch", hide_index=True,
             column_config={
-                "Funder": st.column_config.TextColumn(required=True, width="medium"),
-                "Grant": st.column_config.TextColumn(width="medium"),
-                "Amount": st.column_config.NumberColumn(format="$%d", min_value=0),
-                "Deadline": st.column_config.DateColumn(format="MMM D, YYYY"),
-                "Status": st.column_config.SelectboxColumn(options=STATUSES, required=True),
+                "Funder": st.column_config.TextColumn(required=True, width=235),
+                "Grant": st.column_config.TextColumn(width=210),
+                "Amount": st.column_config.NumberColumn(format="dollar", min_value=0, width=90),
+                "Deadline": st.column_config.DateColumn(format="MMM D, YYYY", width=115),
+                "Status": st.column_config.SelectboxColumn(options=STATUSES, required=True, width=115),
                 "Notes": st.column_config.TextColumn(width="large"),
             },
         )
@@ -744,7 +770,7 @@ with st.sidebar:
     st.session_state.setdefault("web_search", True)
     st.selectbox("AI model", list(MODELS), key="model_label",
                  help="Sonnet suits everyday work. Opus produces the strongest long-form proposals. "
-                      "Haiku is fastest and lowest cost.")
+                      "Haiku is fastest and lowest cost. Fable is the most capable and costs the most.")
     st.selectbox("Response language", ["English", "Español"], key="language")
     st.toggle("Live web search", key="web_search",
               help="Allows the assistant to search the web and read pages for current grants, "
