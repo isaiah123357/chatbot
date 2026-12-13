@@ -1,4 +1,7 @@
 .streamlit/secrets.toml
+grant_tracker.json
+*.csv
+*.xlsx
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
