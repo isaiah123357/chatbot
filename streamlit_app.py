@@ -61,7 +61,7 @@ st.markdown(
 html, body, [class*="css"], .stMarkdown, .stButton button, input, textarea {
   font-family: 'Inter', system-ui, sans-serif; }
 h1, h2, h3 { font-weight: 600 !important; letter-spacing: -0.01em; }
-.block-container { padding-top: 2.2rem; max-width: 1120px; }
+.block-container { padding-top: 4.5rem; max-width: 1120px; }
 .page-head { border-bottom: 1px solid #474747; padding-bottom: 14px; margin-bottom: 22px; }
 .page-head .eyebrow { color: #f48c06; font-size: .75rem; font-weight: 600;
   letter-spacing: .12em; text-transform: uppercase; }
