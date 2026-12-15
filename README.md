@@ -2,7 +2,8 @@
 
 Grant development and communications assistant for Advance Student Resource Systems, Inc.
 (ASRS): AI drafting grounded in ASRS's real programs, budgets and outcomes, live web
-research for open grants, a grant tracker, document templates and a programs overview.
+research for open grants, a grant tracker, document templates, a programs overview and an
+image generator for flyers.
 
 ## Run it
 
@@ -21,6 +22,15 @@ APP_PASSWORD = "..."
 
 There is no built-in access code. Until `APP_PASSWORD` is set the app stays locked,
 because this repository is public and any default written in the code would be public too.
+
+## Image Generator
+
+The Image Generator tab (the flyer maker) draws square and story-size images for ASRS initiatives and events.
+The AI only suggests wording; the picture itself is drawn by `flyer.py` from the exact text
+in the boxes, so names, dates and numbers cannot be misspelled. Colors, default contact
+details and layout are at the top of `flyer.py`. Fonts are Inter (SIL Open Font License) in
+`assets/fonts/`. To put the official logo on flyers, add it as `assets/logo.png`; until then
+a plain "ASRS" mark is drawn. Each initiative's flyer tagline and tags are in `PROGRAMS`.
 
 ## Where to change things
 
