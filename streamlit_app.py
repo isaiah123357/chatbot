@@ -818,22 +818,24 @@ def flyer_copy(brief):
               {"type": "text", "text": live_context()}]
     if ss.get("language") == "Español":
         system.append({"type": "text", "text": "Write the flyer wording in Spanish (español)."})
-    # A forced tool call makes the AI return the fields as structured data instead of free text.
+    # The tool lets the AI return the fields as structured data. It is offered, not forced: the
+    # current models reject a forced tool call. max_tokens is generous because these models may
+    # spend part of it thinking before they answer.
     lists = ("highlights", "chips")
     tool = {"name": "set_flyer_wording", "description": "Fill in the wording boxes of the ASRS flyer.",
             "input_schema": {"type": "object", "required": ["kicker", "headline", "gold"],
                              "properties": {k[4:]: ({"type": "array", "items": {"type": "string"}}
                                                     if k[4:] in lists else {"type": "string"})
                                             for k in FLY_FIELDS}}}
-    msg = get_client().messages.create(model=MODELS[ss.model_label], max_tokens=1500, system=system,
-                                       tools=[tool], tool_choice={"type": "tool", "name": tool["name"]},
-                                       messages=[{"role": "user", "content": ask}])
+    msg = get_client().messages.create(model=MODELS[ss.model_label], max_tokens=8000, system=system,
+                                       tools=[tool], messages=[{"role": "user", "content": ask}])
     data = next((b.input for b in msg.content if getattr(b, "type", "") == "tool_use"), None)
     if not isinstance(data, dict):                   # fall back to reading JSON out of a text reply
         text = "".join(getattr(b, "text", "") or "" for b in msg.content)
         found = re.search(r"\{.*\}", text, re.S)
         if not found:
-            raise ValueError("no wording came back")
+            raise ValueError("no wording came back" + (
+                "; the reply was cut off" if msg.stop_reason == "max_tokens" else ""))
         data = json.loads(found.group(0))
     out = {}
     for k in FLY_FIELDS:
