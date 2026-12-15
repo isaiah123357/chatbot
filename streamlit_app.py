@@ -914,7 +914,9 @@ def flyer_page():
                 except Exception as e:
                     st.error(f"Couldn't draw this size: {e}")
                     continue
-                st.image(png, width=520 if h == w else 300)
+                # full-resolution preview: a fixed pixel width makes Streamlit shrink the file, which blurs it
+                frame = st.container() if h == w else st.columns([3, 2])[0]
+                frame.image(png, width="stretch")
                 st.download_button(f"Download {name} PNG ({w} × {h})", png, mime="image/png",
                                    file_name=f"asrs_{slug}_{w}x{h}.png", key=f"flydl_{h}",
                                    icon=":material/download:", type="primary")
