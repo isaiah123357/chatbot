@@ -798,8 +798,9 @@ def flyer_copy(brief):
     ss = st.session_state
     current = {k[4:]: ss[k] for k in FLY_FIELDS}
     ask = (
-        "Write the wording for ONE ASRS flyer image. Reply with ONLY a JSON object, no other "
-        "text, with exactly these keys:\n"
+        "Write the wording for ONE ASRS flyer image by calling the set_flyer_wording tool. Do not "
+        "ask questions and do not reply in prose: if the audience or channel is not stated, assume "
+        "a general community audience on social media. The fields are:\n"
         'kicker (UPPERCASE, max 45 characters), headline (max 26 characters, no final period), '
         'gold (second headline line, max 48), date, time, location, price (a big word or number '
         'such as "FREE" or "$25", or ""), price_note (max 45), highlights (list of up to 3 '
@@ -817,13 +818,23 @@ def flyer_copy(brief):
               {"type": "text", "text": live_context()}]
     if ss.get("language") == "Español":
         system.append({"type": "text", "text": "Write the flyer wording in Spanish (español)."})
-    msg = get_client().messages.create(model=MODELS[ss.model_label], max_tokens=900, system=system,
+    # A forced tool call makes the AI return the fields as structured data instead of free text.
+    lists = ("highlights", "chips")
+    tool = {"name": "set_flyer_wording", "description": "Fill in the wording boxes of the ASRS flyer.",
+            "input_schema": {"type": "object", "required": ["kicker", "headline", "gold"],
+                             "properties": {k[4:]: ({"type": "array", "items": {"type": "string"}}
+                                                    if k[4:] in lists else {"type": "string"})
+                                            for k in FLY_FIELDS}}}
+    msg = get_client().messages.create(model=MODELS[ss.model_label], max_tokens=1500, system=system,
+                                       tools=[tool], tool_choice={"type": "tool", "name": tool["name"]},
                                        messages=[{"role": "user", "content": ask}])
-    text = "".join(getattr(b, "text", "") for b in msg.content)
-    found = re.search(r"\{.*\}", text, re.S)
-    if not found:
-        raise ValueError("no wording came back")
-    data = json.loads(found.group(0))
+    data = next((b.input for b in msg.content if getattr(b, "type", "") == "tool_use"), None)
+    if not isinstance(data, dict):                   # fall back to reading JSON out of a text reply
+        text = "".join(getattr(b, "text", "") or "" for b in msg.content)
+        found = re.search(r"\{.*\}", text, re.S)
+        if not found:
+            raise ValueError("no wording came back")
+        data = json.loads(found.group(0))
     out = {}
     for k in FLY_FIELDS:
         v = data.get(k[4:])
