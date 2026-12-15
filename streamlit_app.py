@@ -2,6 +2,7 @@
 import base64
 import hmac
 import io
+import json
 import os
 import re
 import time
@@ -12,6 +13,7 @@ import anthropic
 import pandas as pd
 import streamlit as st
 
+import flyer
 from knowledge import PROGRAMS, STUDENTS_IMPACTED, SYSTEM_PROMPT, TEMPLATES
 
 ORG_NAME = "Advance Student Resource Systems, Inc."
@@ -739,9 +741,189 @@ def programs_page():
             st.markdown(f'<span class="tag">SINCE {p["since"]}</span>'
                         f'<span class="tag">{p["students"]} STUDENTS</span>', unsafe_allow_html=True)
             st.markdown(f'<p class="muted">{p["desc"]}</p>', unsafe_allow_html=True)
-            if st.button("Draft program proposal", key=f"prog_{i}", icon=":material/arrow_forward:"):
+            a, b = st.columns(2)
+            if a.button("Draft program proposal", key=f"prog_{i}", icon=":material/arrow_forward:",
+                        width="stretch"):
                 go_chat(f"Write a grant proposal focused on ASRS's {p['name']} program, using our "
                         "documented outcomes, budget figures, and partners.")
+            if b.button("Make a flyer", key=f"progfly_{i}", icon=":material/image:", width="stretch"):
+                st.session_state.flyer_seed = initiative_flyer(p)
+                st.switch_page(PAGES["flyer"])
+    footer()
+
+
+# ─── IMAGE GENERATOR (flyer maker): on-brand images for initiatives and events, drawn from exact text ───
+FLY_FIELDS = {
+    "fly_kicker": flyer.DEFAULTS["kicker"], "fly_headline": flyer.DEFAULTS["headline"],
+    "fly_gold": flyer.DEFAULTS["headline_gold"], "fly_date": "", "fly_time": "", "fly_location": "",
+    "fly_price": "", "fly_price_note": "", "fly_highlights": "",
+    "fly_chips_title": flyer.DEFAULTS["chips_title"], "fly_chips": "",
+    "fly_cta_label": flyer.DEFAULTS["cta_label"], "fly_cta": flyer.DEFAULTS["cta"],
+}
+FLY_LIMITS = {"fly_kicker": 48, "fly_headline": 40, "fly_gold": 70, "fly_date": 60, "fly_time": 40,
+              "fly_location": 90, "fly_price": 10, "fly_price_note": 50, "fly_chips_title": 26,
+              "fly_cta_label": 22, "fly_cta": 50}
+
+
+def initiative_flyer(p):
+    """Flyer fields for one initiative, using only what is on its Programs card."""
+    return {
+        **FLY_FIELDS,
+        "fly_kicker": "AN ASRS INITIATIVE",
+        "fly_headline": p["name"].replace("™", "")[:FLY_LIMITS["fly_headline"]],
+        "fly_gold": p.get("tagline", ""),
+        "fly_highlights": f"Since {p['since']}\n{p['students']} students reached",
+        "fly_chips_title": p.get("tags_title", "HIGHLIGHTS") if p.get("tags") else "",
+        "fly_chips": "\n".join(p.get("tags", [])),
+    }
+
+
+def flyer_spec():
+    ss = st.session_state
+    lines = lambda k: [x.strip() for x in str(ss.get(k, "")).splitlines() if x.strip()]
+    return {"kicker": ss.fly_kicker, "headline": ss.fly_headline, "headline_gold": ss.fly_gold,
+            "date": ss.fly_date, "time": ss.fly_time, "location": ss.fly_location,
+            "price": ss.fly_price, "price_note": ss.fly_price_note,
+            "highlights": lines("fly_highlights")[:3], "chips_title": ss.fly_chips_title,
+            "chips": lines("fly_chips")[:6], "cta_label": ss.fly_cta_label, "cta": ss.fly_cta}
+
+
+@st.cache_data(show_spinner=False, max_entries=60)
+def flyer_png(spec_json, w, h):
+    return flyer.render(json.loads(spec_json), (w, h))
+
+
+def flyer_copy(brief):
+    """Ask the AI for flyer wording. It only fills text boxes; the picture is drawn by flyer.py."""
+    ss = st.session_state
+    current = {k[4:]: ss[k] for k in FLY_FIELDS}
+    ask = (
+        "Write the wording for ONE ASRS flyer image. Reply with ONLY a JSON object, no other "
+        "text, with exactly these keys:\n"
+        'kicker (UPPERCASE, max 45 characters), headline (max 26 characters, no final period), '
+        'gold (second headline line, max 48), date, time, location, price (a big word or number '
+        'such as "FREE" or "$25", or ""), price_note (max 45), highlights (list of up to 3 '
+        "strings, each max 32), chips_title (UPPERCASE, max 24), chips (list of up to 6 strings, "
+        "each max 22), cta_label (UPPERCASE, max 20), cta (one web address, email or phone, "
+        "max 40).\n"
+        "Rules: use only real facts from your instructions, LIVE APP DATA and the brief. If a "
+        'date, time, place or price is not known, use "" and never guess. Do not present past '
+        "events as upcoming. No emoji. A flyer only says what the initiative or event is, why it "
+        "matters and how to take part or give.\n\n"
+        f"Brief from the team: {brief or 'Improve the wording of the current flyer.'}\n\n"
+        f"Current fields (keep the facts already filled in unless the brief changes them):\n"
+        f"{json.dumps(current, ensure_ascii=False)}")
+    system = [{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}},
+              {"type": "text", "text": live_context()}]
+    if ss.get("language") == "Español":
+        system.append({"type": "text", "text": "Write the flyer wording in Spanish (español)."})
+    msg = get_client().messages.create(model=MODELS[ss.model_label], max_tokens=900, system=system,
+                                       messages=[{"role": "user", "content": ask}])
+    text = "".join(getattr(b, "text", "") for b in msg.content)
+    found = re.search(r"\{.*\}", text, re.S)
+    if not found:
+        raise ValueError("no wording came back")
+    data = json.loads(found.group(0))
+    out = {}
+    for k in FLY_FIELDS:
+        v = data.get(k[4:])
+        if isinstance(v, list):
+            v = "\n".join(str(x).strip() for x in v if str(x).strip())
+        if isinstance(v, (str, int, float)):
+            out[k] = str(v).strip()[:FLY_LIMITS.get(k, 400)]
+    return out
+
+
+def flyer_page():
+    ss = st.session_state
+    page_header("Outreach", "Image Generator",
+                "Images for ASRS initiatives and events in the ASRS colors. The text is drawn "
+                "exactly as typed, so names, dates and numbers are always right.")
+    saved = ss.get("flyer_saved", FLY_FIELDS)        # fields survive a visit to another page
+    for k in FLY_FIELDS:
+        if k not in ss:
+            ss[k] = saved.get(k, FLY_FIELDS[k])
+    if ss.get("flyer_seed"):                         # sent here from the Programs page
+        ss.update(ss.pop("flyer_seed"))
+
+    by_name = {p["name"]: p for p in PROGRAMS}
+    with st.container(border=True):
+        a, b = st.columns(2, gap="large")
+        with a:
+            st.markdown("**Start from an initiative**")
+            pick = st.selectbox("Initiative", list(by_name), label_visibility="collapsed")
+            if st.button("Fill in from this initiative", icon=":material/school:", width="stretch"):
+                ss.update(initiative_flyer(by_name[pick]))
+        with b:
+            st.markdown("**Or let the AI write the wording**")
+            brief = st.text_input("Brief", label_visibility="collapsed", max_chars=300,
+                                  placeholder="e.g. Volunteers wanted for DriveSafe Robotics, or "
+                                              "a thank-you to our ELA Awards sponsors")
+            if st.button("Write the wording with AI", icon=":material/auto_awesome:",
+                         type="primary", width="stretch"):
+                if not (_has_secrets() and st.secrets.get("ANTHROPIC_API_KEY")):
+                    st.error("No API key yet. Add ANTHROPIC_API_KEY in the app's Settings → Secrets.")
+                else:
+                    try:
+                        with st.spinner("Writing…"):
+                            ss.update(flyer_copy(brief))
+                    except Exception as e:
+                        st.error(f"The AI couldn't write the wording this time ({e}). The fields "
+                                 "below are unchanged; try again or type them in.")
+
+    left, right = st.columns([1, 1.15], gap="large")
+    with left:
+        st.subheader("Wording")
+        st.text_input("Small line at the top", key="fly_kicker", max_chars=FLY_LIMITS["fly_kicker"])
+        a, b = st.columns(2)
+        a.text_input("Headline (white)", key="fly_headline", max_chars=FLY_LIMITS["fly_headline"])
+        b.text_input("Headline (orange)", key="fly_gold", max_chars=FLY_LIMITS["fly_gold"])
+        a, b = st.columns(2)
+        a.text_input("Date", key="fly_date", max_chars=FLY_LIMITS["fly_date"],
+                     placeholder="Saturday, March 6, 2027", help="Leave empty if there is no event date.")
+        b.text_input("Time", key="fly_time", max_chars=FLY_LIMITS["fly_time"],
+                     placeholder="10:00 AM - 1:00 PM")
+        st.text_input("Location", key="fly_location", max_chars=FLY_LIMITS["fly_location"])
+        a, b = st.columns([1, 2])
+        a.text_input("Big word or number", key="fly_price", max_chars=FLY_LIMITS["fly_price"],
+                     placeholder="FREE or $25", help="Leave empty to hide the red block.")
+        b.text_input("Under it", key="fly_price_note", max_chars=FLY_LIMITS["fly_price_note"])
+        st.text_area("Orange bar: up to 3 short points, one per line", key="fly_highlights", height=100)
+        a, b = st.columns([1, 2])
+        a.text_input("Tags title", key="fly_chips_title", max_chars=FLY_LIMITS["fly_chips_title"])
+        b.text_area("Tags: up to 6, one per line", key="fly_chips", height=160)
+        a, b = st.columns([1, 2])
+        a.text_input("Bottom label", key="fly_cta_label", max_chars=FLY_LIMITS["fly_cta_label"])
+        b.text_input("Website, email or phone", key="fly_cta", max_chars=FLY_LIMITS["fly_cta"])
+        if st.button("Start over", icon=":material/restart_alt:"):
+            ss.flyer_seed = dict(FLY_FIELDS)
+            st.rerun()
+
+    spec = flyer_spec()
+    spec_json = json.dumps(spec, sort_keys=True, ensure_ascii=False)
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", f"{spec['headline']} {spec['date']}").strip("_").lower() or "flyer"
+    with right:
+        st.subheader("Preview")
+        if re.search(r"\[[A-Z][A-Z /]+\]", " ".join(str(v) for v in spec.values())):
+            st.warning("There is still a [PLACEHOLDER] on the flyer. Fill it in before posting.")
+        tabs = st.tabs(list(flyer.SIZES))
+        for tab, (name, (w, h)) in zip(tabs, flyer.SIZES.items()):
+            with tab:
+                try:
+                    png = flyer_png(spec_json, w, h)
+                except Exception as e:
+                    st.error(f"Couldn't draw this size: {e}")
+                    continue
+                st.image(png, width=520 if h == w else 300)
+                st.download_button(f"Download {name} PNG ({w} × {h})", png, mime="image/png",
+                                   file_name=f"asrs_{slug}_{w}x{h}.png", key=f"flydl_{h}",
+                                   icon=":material/download:", type="primary")
+        if st.button("Write captions for this flyer", icon=":material/edit_note:"):
+            go_chat("Write an Instagram caption, a Facebook post and a story sticker line to go with "
+                    "this ASRS flyer. Keep every fact exactly as on the flyer.\n\n"
+                    + "\n".join(f"{k}: {v if isinstance(v, str) else ', '.join(v)}"
+                                for k, v in spec.items() if v))
+    ss.flyer_saved = {k: ss[k] for k in FLY_FIELDS}
     footer()
 
 
@@ -756,6 +938,7 @@ PAGES = {
     "templates": st.Page(templates_page, title="Templates", icon=":material/description:"),
     "tracker": st.Page(tracker_page, title="Grant Tracker", icon=":material/table_chart:"),
     "programs": st.Page(programs_page, title="Programs", icon=":material/school:"),
+    "flyer": st.Page(flyer_page, title="Image Generator", icon=":material/image:"),
 }
 
 with st.sidebar:
