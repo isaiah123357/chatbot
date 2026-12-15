@@ -448,7 +448,7 @@ def dashboard_page():
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Students impacted", STUDENTS_IMPACTED)
-    c2.metric("Active programs", len(PROGRAMS))
+    c2.metric("Initiatives", len(PROGRAMS))
     c3.metric("Pipeline value", f"${pipeline:,.0f}")
     c4.metric("Total awarded", f"${awarded:,.0f}")
 
